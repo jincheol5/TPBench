@@ -54,3 +54,31 @@ class Sampler:
             "label":pos_mask.float(),
             "pos_mask":pos_mask,
         }
+
+    @staticmethod
+    def multi_hop_sampling(
+            TR_label:torch.Tensor,
+            TR_hop:torch.Tensor
+        ):
+        """
+        """
+
+    @staticmethod
+    def temporal_ordering_sampling(
+            n_sample:int,
+            TR_label:torch.Tensor
+        ):
+        """
+        두 노드 a, b에서 a에서 b로의 static path는 존재하지만 temporal path는 존재하지 않는 노드 쌍 sampling
+        positive pair: static path 존재
+
+        """
+
+    @staticmethod
+    def temporal_directionality_sampling(
+            n_sample:int,
+            TR_label:torch.Tensor
+        ):
+        """
+        """
+    

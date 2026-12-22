@@ -6,6 +6,42 @@ from torch.utils.data import DataLoader
 
 class GraphAlgorithm:
     @staticmethod
+    def compute_shortest_hop_SP(
+            eventstream:list[tuple],
+            n_node:int,
+            gamma_table:np.ndarray|None=None,
+        )->np.ndarray:
+        """
+        Shortest Hop Static Path.
+
+        < Gamma Table >
+        gamma_table: [N+1,N+1,2], 마지막 차원=(reachability,hop) 
+        gamma_table[src,dst]=[reachability,hop]는 노드 src에서 노드 dst 까지의 최단 Shortest Path 정보를 의미
+        """
+        if gamma_table is None:
+            gamma_table=np.zeros((n_node+1,n_node+1,2),dtype=np.int64)
+            gamma_table[:,:,1]=np.iinfo(np.int64).max
+            idx=np.arange(1,n_node+1)
+            gamma_table[idx,idx]=[1,0]
+
+        hop=gamma_table[:,:,1]
+        for src,dst,_ in eventstream:
+            if hop[src,dst]<=1:
+                continue
+
+            # 새 간선으로 dst까지 또는 src에서 출발하는 거리가 줄어드는 노드만 검사
+            starts=np.flatnonzero(hop[:,src]<hop[:,dst]-1)
+            ends=np.flatnonzero(hop[dst,:]<hop[src,:]-1)
+            candidate=hop[starts,None,src]+1+hop[dst,ends]
+            i,j=np.nonzero(candidate<hop[np.ix_(starts,ends)])
+            u,v=starts[i],ends[j]
+
+            # u -> src -> dst -> v
+            gamma_table[u,v,0]=1
+            hop[u,v]=candidate[i,j]
+        return gamma_table
+
+    @staticmethod
     def compute_shortest_hop_TP(
             eventstream:list[tuple],
             n_node:int,
@@ -100,6 +136,36 @@ class GraphUtils:
             eventstream.append((source,destination,timestamp))
             eventstream.append((destination,source,timestamp))
         return eventstream
+
+    @staticmethod
+    def get_SR_result(
+            n_node:int,
+            graph_loader:DataLoader,
+            gamma_table:np.ndarray|None=None
+        ):
+        """
+        """
+        shape=(len(graph_loader),n_node+1,n_node+1)
+        SR_label=np.zeros(shape,dtype=np.bool_)
+        SR_hop=np.zeros(shape,dtype=np.int16)
+        for seq_idx,(src,dst,event_t,_) in enumerate(tqdm(graph_loader,desc="Compute TR result tensor...")):
+            eventstream=GraphUtils.convert_batch_to_eventstream(src=src,dst=dst,event_t=event_t)
+            gamma_table=GraphAlgorithm.compute_shortest_hop_SP(
+                eventstream=eventstream,
+                n_node=n_node,
+                gamma_table=gamma_table
+            )
+            reachable=gamma_table[...,0]==1
+            SR_label[seq_idx]=reachable
+            SR_hop[seq_idx][reachable]=gamma_table[...,1][reachable]
+
+        return {
+            "SR_result":{
+                "label":torch.from_numpy(SR_label),
+                "hop":torch.from_numpy(SR_hop)
+            },
+            "gamma_table":gamma_table
+        }
 
     @staticmethod
     def get_TR_result(
