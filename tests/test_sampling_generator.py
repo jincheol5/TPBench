@@ -15,7 +15,7 @@ class SamplingGeneratorTest(unittest.TestCase):
 
         def draw(seed,epoch):
             batches=TrainUtils.get_TR_sample_loader(
-                graph_loader=loader,n_sample=6,n_pair=5,candidates=nodes.tolist(),
+                graph_loader=loader,n_sample=6,
                 TR_label=labels,generator=TrainUtils.sampling_generator(seed,epoch)
             )
             return [{k:v.tolist() for k,v in batch.items()} for batch in batches]

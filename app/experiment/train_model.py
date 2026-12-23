@@ -39,11 +39,10 @@ def main(**kwargs):
         batch_size=batch_size
     )
 
-    ### set train_loader and candidates, val_loader // load val_sample_loader
+    ### set train_loader, val_loader // load val_sample_loader
     train_df,val_df,_=TrainUtils.split_graph_df(graph_df=graph_df)
     train_dataset=TemporalGraphDataset(graph_df=train_df)
     train_loader=DataLoader(dataset=train_dataset,batch_size=batch_size,shuffle=False)
-    train_candidates=train_dataset.src.tolist()+train_dataset.dst.tolist()
 
     val_dataset=TemporalGraphDataset(graph_df=val_df)
     val_loader=DataLoader(dataset=val_dataset,batch_size=batch_size,shuffle=False)
@@ -90,7 +89,6 @@ def main(**kwargs):
         "seed":seed,
         "lr":lr,
         **SAMPLING_CONFIG,
-        "train_candidates":train_candidates,
         "use_mlflow":use_mlflow
     }
     model_trainer=TRAINER_REGISTRY[model_name]
@@ -116,12 +114,7 @@ def main(**kwargs):
         try:
             ### log hyperparameters
             dataset_config={"dataset_name":dataset_name}
-            logged_train_config={
-                key:value
-                for key,value in train_config.items()
-                if key!="train_candidates"
-            } # train_candidates는 log 기록에서 제거.
-            mlflow.log_params(dataset_config|model_config|logged_train_config)
+            mlflow.log_params(dataset_config|model_config|train_config)
 
             ### train model
             model=model_trainer.train(

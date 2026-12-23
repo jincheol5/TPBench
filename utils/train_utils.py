@@ -112,8 +112,6 @@ class TrainUtils:
     def get_TR_sample_loader(
             graph_loader:DataLoader,
             n_sample:int,
-            n_pair:int,
-            candidates:list[int],
             TR_label:torch.Tensor,
             previous_nodes=(),
             generator:torch.Generator|None=None
@@ -122,9 +120,9 @@ class TrainUtils:
         Input:  
             graph_loader
             n_sample
-            n_pair
-            candidates
             TR_label: [batch_seq_len,N+1,N+1]
+            previous_nodes: 이전 데이터 분할에서 관측한 노드
+            generator: 샘플링 전용 난수 생성기
         Return:
             TR_sample_loader
         """

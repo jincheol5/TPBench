@@ -109,8 +109,6 @@ class ReaCH_TGN_Trainer(ReachabilityEvaluator):
                 generator=TrainUtils.sampling_generator(kwargs["seed"],epoch),
                 graph_loader=train_loader,
                 n_sample=kwargs["n_sample"],
-                n_pair=kwargs["n_pair"],
-                candidates=kwargs["train_candidates"],
                 TR_label=train_TR_label
             )
 

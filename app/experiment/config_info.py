@@ -220,6 +220,5 @@ TRAIN_CONFIG={
 }
 
 SAMPLING_CONFIG={
-    "n_sample":200,
-    "n_pair":5
+    "n_sample":200
 }

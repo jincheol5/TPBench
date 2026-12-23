@@ -20,7 +20,6 @@ def main(**kwargs):
     )
 
     n_sample=200
-    n_pair=5
     train_df,val_df,test_df=TrainUtils.split_graph_df(graph_df=graph_df)
     train_dataset=TemporalGraphDataset(graph_df=train_df)
     train_candidates=train_dataset.src.tolist()+train_dataset.dst.tolist()
@@ -29,15 +28,12 @@ def main(**kwargs):
     val_candidates=train_candidates+val_dataset.src.tolist()+val_dataset.dst.tolist()
 
     test_dataset=TemporalGraphDataset(graph_df=test_df)
-    test_candidates=val_candidates+test_dataset.src.tolist()+test_dataset.dst.tolist()
 
     if purpose=="val":
         val_loader=DataLoader(dataset=val_dataset,batch_size=batch_size,shuffle=False)
         sample_loader=TrainUtils.get_TR_sample_loader(
             graph_loader=val_loader,
             n_sample=n_sample,
-            n_pair=n_pair,
-            candidates=val_candidates,
             previous_nodes=train_candidates,
             TR_label=TR_result["label"]
         )
@@ -46,8 +42,6 @@ def main(**kwargs):
         sample_loader=TrainUtils.get_TR_sample_loader(
             graph_loader=test_loader,
             n_sample=n_sample,
-            n_pair=n_pair,
-            candidates=test_candidates,
             previous_nodes=val_candidates,
             TR_label=TR_result["label"]
         )
