@@ -95,7 +95,7 @@ def main(**kwargs):
                                     "Seed":seed,
                                     "LR":lr,
                                     **{key.upper():metrics.get(f"test_{key}",float("nan"))
-                                       for key in TEST_METRICS}
+                                    for key in TEST_METRICS}
                                 }
                             )
             result_df=pd.DataFrame(results)
