@@ -77,9 +77,8 @@ def main(**kwargs):
     print(f"Evaluation Result:")
     print(f"model: {model_name}")
     print(f"hypher parameter: seed={seed}, lr={lr}")
-    print(f"ACC: {test_result['acc']}")
-    print(f"AP: {test_result['ap']}")
-    print(f"AUC: {test_result['auc']}")
+    for name,value in test_result.items():
+        print(f"{name}: {value}")
 
     if save_metric:
         mlflow_manager.set_run(
@@ -90,11 +89,7 @@ def main(**kwargs):
         )
         status="FAILED"
         try:
-            test_metrics={
-                "test_acc":test_result["acc"],
-                "test_ap":test_result["ap"],
-                "test_auc":test_result["auc"]
-            }
+            test_metrics={f"test_{key}":value for key,value in test_result.items()}
             mlflow.log_metrics(test_metrics)
             status="FINISHED"
         finally: # terminate run, 예외가 발생해도 run 종료

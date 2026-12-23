@@ -7,7 +7,9 @@ from torch.utils.data import DataLoader
 from model import CTAN
 from utils import TrainUtils,EarlyStopper,MetricUtils
 
-class CTAN_Trainer:
+from .evaluation import ReachabilityEvaluator
+
+class CTAN_Trainer(ReachabilityEvaluator):
     @staticmethod
     def train(
             model:CTAN,
@@ -57,6 +59,7 @@ class CTAN_Trainer:
 
             ### Epoch마다 train_sample_loader 생성
             train_sample_loader=TrainUtils.get_TR_sample_loader(
+                generator=TrainUtils.sampling_generator(kwargs["seed"],epoch),
                 graph_loader=train_loader,
                 n_sample=kwargs["n_sample"],
                 n_pair=kwargs["n_pair"],
@@ -276,98 +279,6 @@ class CTAN_Trainer:
         label=torch.cat(label_list)
         return {
             "loss":torch.stack(loss_list).mean().item(),
-            "acc":MetricUtils.compute_ACC(pred_logit=pred_logit,label=label),
-            "ap":MetricUtils.compute_AP(pred_logit=pred_logit,label=label),
-            "auc":MetricUtils.compute_AUC(pred_logit=pred_logit,label=label),
-        }
-
-    @staticmethod
-    def test(
-            model:CTAN,
-            test_loader:DataLoader,
-            test_sample_loader:list,
-            **kwargs
-        ):
-        """
-        Set GPU
-        """
-        if torch.cuda.is_available():
-            device=torch.device("cuda")
-        elif torch.backends.mps.is_available():
-            device=torch.device("mps")
-        else:
-            device=torch.device("cpu")
-        model=model.to(device)
-        model.graph.to_device(device=device)
-        model.eval()
-
-        """
-        Compute test acc
-        """
-        pred_logit_list=[]
-        label_list=[]
-        with torch.no_grad():
-            for batch_event,batch_sample in tqdm(
-                    zip(test_loader,test_sample_loader),
-                    total=len(test_loader),
-                    desc=f"Test..."
-                ):
-                ### update in_adj of batch_eventstream
-                event_src,event_dst,event_t,event_edge=batch_event
-                event_src=event_src.to(device)
-                event_dst=event_dst.to(device)
-                event_t=event_t.to(device)
-                event_edge=event_edge.to(device)
-                model.graph.update_in_adj(
-                    src=event_src,
-                    dst=event_dst,
-                    event_t=event_t,
-                    edge=event_edge
-                )
-
-                ### TR Sample
-                src=batch_sample["src"]
-                dst=batch_sample["dst"]
-                label=batch_sample["label"]
-                src=src.to(device)
-                dst=dst.to(device)
-                label=label.to(device)
-
-                ### Propagation
-                propagated_result=model.propagate(
-                    event_src=event_src,
-                    event_dst=event_dst,
-                    event_t=event_t,
-                    sample_src=src,
-                    sample_dst=dst
-                )
-                propagated_node=propagated_result["propagated_node"]
-                final_state=propagated_result["final_state"]
-                sample_src_state=propagated_result["sample_src_state"]
-                sample_dst_state=propagated_result["sample_dst_state"]
-
-                ### Update Memory
-                model.update_memory(
-                    event_src=event_src,
-                    event_dst=event_dst,
-                    event_t=event_t,
-                    propagated_node=propagated_node,
-                    final_state=final_state
-                )
-
-                ### Forward
-                pred_logit=model(
-                    sample_src_state=sample_src_state,
-                    sample_dst_state=sample_dst_state
-                ) # [B,]
-
-                # Collect all samples on CPU for dataset-level metrics.
-                pred_logit_list.append(pred_logit.detach().cpu())
-                label_list.append(label.detach().cpu())
-
-        pred_logit=torch.cat(pred_logit_list)
-        label=torch.cat(label_list)
-        return {
             "acc":MetricUtils.compute_ACC(pred_logit=pred_logit,label=label),
             "ap":MetricUtils.compute_AP(pred_logit=pred_logit,label=label),
             "auc":MetricUtils.compute_AUC(pred_logit=pred_logit,label=label),

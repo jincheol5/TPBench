@@ -1,6 +1,6 @@
 import argparse
 from torch.utils.data import DataLoader
-from utils import DataUtils,TrainUtils,TemporalGraphDataset
+from utils import Sampler,DataUtils,TrainUtils,TemporalGraphDataset
 
 def main(**kwargs):
     ### set seed
@@ -38,6 +38,7 @@ def main(**kwargs):
             n_sample=n_sample,
             n_pair=n_pair,
             candidates=val_candidates,
+            previous_nodes=train_candidates,
             TR_label=TR_result["label"]
         )
     else: # test
@@ -47,8 +48,30 @@ def main(**kwargs):
             n_sample=n_sample,
             n_pair=n_pair,
             candidates=test_candidates,
+            previous_nodes=val_candidates,
             TR_label=TR_result["label"]
         )
+
+        SR_label=DataUtils.load_SR_result(
+            dataset_name=dataset_name,purpose="test",batch_size=batch_size
+        )["label"]
+        if SR_label.shape!=TR_result["label"].shape or len(SR_label)!=len(test_loader):
+            raise ValueError("Test SR/TR labels must match the test batches")
+        for idx,(_,_,times,_) in enumerate(test_loader):
+            query_time=times.max().item()
+            label=TR_result["label"][idx]
+            sample_loader[idx]={
+                "random":sample_loader[idx],
+                "multi_hop":Sampler.multi_hop_sampling(
+                    n_sample,label,TR_result["hop"][idx],query_time
+                ),
+                "ordering":Sampler.temporal_ordering_sampling(
+                    n_sample,label,SR_label[idx],query_time
+                ),
+                "directionality":Sampler.temporal_directionality_sampling(
+                    n_sample,label,query_time
+                ),
+            }
 
     DataUtils.save_sample_loader(
         sample_loader=sample_loader,

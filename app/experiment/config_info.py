@@ -1,7 +1,7 @@
 from model import (
     TGAT,TGN,CAW_N,
     GraphMixer,DyGFormer,CTAN,
-    TPNet,ReaCH_TGN
+    TPNet,ReaCH_TGN,BP_MoE
 )
 from model_train import (
     Model_Trainer,TGN_Trainer,
@@ -18,7 +18,7 @@ latent_dim: 172
 embed_dim: 172
 
 << 공통 모델 관련 파라미터 >>
-n_layer: 2
+n_layer: 1
 n_head: 2
 n_neighbor: 10
 
@@ -62,7 +62,7 @@ TPNet
 - walk_len: 3
 - time_decay_coef: 0.0000001 (1e^-7)
 - n_last_event: 20
-- mlp_mixer_n_layer: 2
+- mlp_mixer_n_layer: 1
 - random_ft_dim: 128
 
 ReaCH-TGN
@@ -81,6 +81,7 @@ DATASET_REGISTRY=[
 ]
 
 MODEL_REGISTRY={
+    "BP-MoE":BP_MoE,
     "TGAT":TGAT,
     "TGN":TGN,
     "CAW-N":CAW_N,
@@ -92,6 +93,7 @@ MODEL_REGISTRY={
 }
 
 TRAINER_REGISTRY={
+    "BP-MoE":Model_Trainer,
     "TGAT":Model_Trainer,
     "TGN":TGN_Trainer,
     "CAW-N":Model_Trainer,
@@ -106,12 +108,19 @@ COMMON_MODEL_CONFIG={
     "time_dim":100,
     "latent_dim":172,
     "embed_dim":172,
-    "n_layer":2,
+    "n_layer":1,
     "n_neighbor":10,
     "n_head":2
 }
 
 SPECIFIC_MODEL_CONFIG={
+    "BP-MoE":{
+        "n_last_event":10,
+        "n_spatial":2,
+        "n_recent":2,
+        "top_k":3,
+        "aux_weight":0.4
+    },
     "TGAT":{},
     "TGN":{
         "msg_dim":100,
@@ -137,7 +146,7 @@ SPECIFIC_MODEL_CONFIG={
         "walk_len":3,
         "time_decay_coef":1e-7,
         "n_last_event":20,
-        "mlp_mixer_n_layer":2
+        "mlp_mixer_n_layer":1
     },
     "ReaCH-TGN":{
         "msg_dim":100,
@@ -148,6 +157,11 @@ SPECIFIC_MODEL_CONFIG={
 
 # 모델 생성자별 허용 파라미터
 MODEL_PARAM={
+    "BP-MoE":(
+        "node_dim","edge_dim","time_dim","latent_dim","embed_dim",
+        "n_neighbor","n_head","n_last_event","n_spatial","n_recent",
+        "top_k","aux_weight"
+    ),
     "TGAT":(
         "node_dim","edge_dim","time_dim",
         "latent_dim","embed_dim",

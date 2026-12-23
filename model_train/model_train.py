@@ -4,13 +4,15 @@ import torch.nn as nn
 import mlflow
 from tqdm import tqdm
 from torch.utils.data import DataLoader
-from model import TGAT,CAW_N,GraphMixer,DyGFormer
+from model import BP_MoE,TGAT,CAW_N,GraphMixer,DyGFormer
 from utils import TrainUtils,EarlyStopper,MetricUtils
 
-class Model_Trainer:
+from .evaluation import ReachabilityEvaluator
+
+class Model_Trainer(ReachabilityEvaluator):
     @staticmethod
     def train(
-            model:TGAT|CAW_N|GraphMixer|DyGFormer,
+            model:BP_MoE|TGAT|CAW_N|GraphMixer|DyGFormer,
             train_loader:DataLoader,
             val_loader:DataLoader,
             val_sample_loader:list,
@@ -53,9 +55,12 @@ class Model_Trainer:
         for epoch in tqdm(range(kwargs["epoch"]),desc=f"Model Training..."):
             train_loss_list=[] # epoch별 train loss 기록
             model.graph.set_in_adj() # in_adj 초기화
+            if isinstance(model,BP_MoE):
+                model.reset_memory()
 
             ### Epoch마다 train_sample_loader 생성
             train_sample_loader=TrainUtils.get_TR_sample_loader(
+                generator=TrainUtils.sampling_generator(kwargs["seed"],epoch),
                 graph_loader=train_loader,
                 n_sample=kwargs["n_sample"],
                 n_pair=kwargs["n_pair"],
@@ -82,6 +87,11 @@ class Model_Trainer:
                     edge=event_edge
                 )
 
+                if isinstance(model,BP_MoE):
+                    model.update_memory(event_src,event_dst,event_t,event_edge)
+                    if not batch_sample["label"].numel():
+                        continue
+
                 ### TR Sample
                 src=batch_sample["src"]
                 dst=batch_sample["dst"]
@@ -101,6 +111,8 @@ class Model_Trainer:
 
                 ### Loss
                 loss=criterion(pred_logit,label)
+                if isinstance(model,BP_MoE):
+                    loss=loss+model.aux_loss
                 train_loss_list.append(loss.item())
 
                 ### Backward
@@ -161,7 +173,7 @@ class Model_Trainer:
 
     @staticmethod
     def validate(
-            model:TGAT|CAW_N|GraphMixer|DyGFormer,
+            model:BP_MoE|TGAT|CAW_N|GraphMixer|DyGFormer,
             val_loader:DataLoader,
             val_sample_loader:list,
             **kwargs
@@ -204,6 +216,11 @@ class Model_Trainer:
                     edge=event_edge
                 )
 
+                if isinstance(model,BP_MoE):
+                    model.update_memory(event_src,event_dst,event_t,event_edge)
+                    if not batch_sample["label"].numel():
+                        continue
+
                 ### TR Sample
                 src=batch_sample["src"]
                 dst=batch_sample["dst"]
@@ -234,79 +251,6 @@ class Model_Trainer:
         label=torch.cat(label_list)
         return {
             "loss":torch.stack(loss_list).mean().item(),
-            "acc":MetricUtils.compute_ACC(pred_logit=pred_logit,label=label),
-            "ap":MetricUtils.compute_AP(pred_logit=pred_logit,label=label),
-            "auc":MetricUtils.compute_AUC(pred_logit=pred_logit,label=label),
-        }
-
-    @staticmethod
-    def test(
-            model:TGAT|CAW_N|GraphMixer|DyGFormer,
-            test_loader:DataLoader,
-            test_sample_loader:list,
-            **kwargs
-        ):
-        """
-        Set GPU
-        """
-        if torch.cuda.is_available():
-            device=torch.device("cuda")
-        elif torch.backends.mps.is_available():
-            device=torch.device("mps")
-        else:
-            device=torch.device("cpu")
-        model=model.to(device)
-        model.graph.to_device(device=device)
-        model.eval()
-
-        """
-        Compute test acc
-        """
-        pred_logit_list=[]
-        label_list=[]
-        with torch.no_grad():
-            for batch_event,batch_sample in tqdm(
-                    zip(test_loader,test_sample_loader),
-                    total=len(test_loader),
-                    desc=f"Test..."
-                ):
-                ### update in_adj of batch_eventstream
-                event_src,event_dst,event_t,event_edge=batch_event
-                event_src=event_src.to(device)
-                event_dst=event_dst.to(device)
-                event_t=event_t.to(device)
-                event_edge=event_edge.to(device)
-                model.graph.update_in_adj(
-                    src=event_src,
-                    dst=event_dst,
-                    event_t=event_t,
-                    edge=event_edge
-                )
-
-                ### TR Sample
-                src=batch_sample["src"]
-                dst=batch_sample["dst"]
-                query_t=batch_sample["query_t"]
-                label=batch_sample["label"]
-                src=src.to(device)
-                dst=dst.to(device)
-                query_t=query_t.to(device)
-                label=label.to(device)
-
-                ### Forward
-                pred_logit=model(
-                    src=src,
-                    dst=dst,
-                    event_t=query_t
-                ) # [B,]
-
-                # Collect all samples on CPU for dataset-level metrics.
-                pred_logit_list.append(pred_logit.detach().cpu())
-                label_list.append(label.detach().cpu())
-
-        pred_logit=torch.cat(pred_logit_list)
-        label=torch.cat(label_list)
-        return {
             "acc":MetricUtils.compute_ACC(pred_logit=pred_logit,label=label),
             "ap":MetricUtils.compute_AP(pred_logit=pred_logit,label=label),
             "auc":MetricUtils.compute_AUC(pred_logit=pred_logit,label=label),

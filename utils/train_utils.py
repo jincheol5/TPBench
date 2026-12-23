@@ -104,12 +104,19 @@ class TrainUtils:
         return train_df,val_df,test_df
 
     @staticmethod
+    def sampling_generator(seed:int,epoch:int)->torch.Generator:
+        """학습 샘플링에만 사용하는 epoch별 CPU 난수 생성기."""
+        return torch.Generator().manual_seed(seed*1000+epoch)
+
+    @staticmethod
     def get_TR_sample_loader(
             graph_loader:DataLoader,
             n_sample:int,
             n_pair:int,
             candidates:list[int],
-            TR_label:torch.Tensor
+            TR_label:torch.Tensor,
+            previous_nodes=(),
+            generator:torch.Generator|None=None
         )->list[dict[str,torch.Tensor]]:
         """
         Input:  
@@ -122,21 +129,23 @@ class TrainUtils:
             TR_sample_loader
         """
         TR_sample_loader=[]
-        pre_TR_label=None
-        for batch_idx,(_,event_dst,event_t,_) in enumerate(graph_loader):
+        # Include earlier splits and only the observed prefix of this split.
+        observed=set(previous_nodes)
+        for batch_idx,(src,dst,event_t,_) in enumerate(graph_loader):
+            nodes=torch.tensor(sorted(observed),dtype=torch.long)
             query_time=event_t.max().item()
-            batch_TR_label=TR_label[batch_idx]
-            TR_sample=Sampler.random_TR_sampling(
+            TR_sample_loader.append(Sampler.random_TR_sampling(
                 n_sample=n_sample,
-                n_pair=n_pair,
                 query_time=query_time,
-                event_dst=event_dst,
-                candidates=candidates,
-                TR_label=batch_TR_label,
-                pre_TR_label=pre_TR_label
-            )
-            pre_TR_label=TR_label[batch_idx]
-            TR_sample_loader.append(TR_sample)
+                event_src=src,
+                event_dst=dst,
+                event_t=event_t,
+                previous_nodes=nodes,
+                generator=generator,
+                TR_label=TR_label[batch_idx]
+            ))
+            observed.update(src.tolist())
+            observed.update(dst.tolist())
         return TR_sample_loader
 
     @staticmethod
@@ -144,13 +153,13 @@ class TrainUtils:
             model_name:Literal[
                 "TGAT","TGN","CAW-N",
                 "GraphMixer","DyGFormer","CTAN",
-                "TPNet","ReaCH-TGN"
+                "BP-MoE","TPNet","ReaCH-TGN"
             ],
             graph_df:pd.DataFrame,
             **kwargs
         ):
         match model_name:
-            case "TGAT"|"TGN"|"GraphMixer"|"TPNet"|"ReaCH-TGN":
+            case "TGAT"|"TGN"|"GraphMixer"|"BP-MoE"|"TPNet"|"ReaCH-TGN":
                 graph=GNN_Graph(graph_df=graph_df)
             case "CAW-N":
                 graph=CAW_N_Graph(

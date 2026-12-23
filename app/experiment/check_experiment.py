@@ -1,6 +1,7 @@
 import argparse
 import pandas as pd
 from utils import *
+from model_train.evaluation import TEST_METRICS
 from .config_info import *
 
 def main(**kwargs):
@@ -58,7 +59,7 @@ def main(**kwargs):
             """
             models=[
                 "TGAT","TGN","CAW-N","GraphMixer",
-                "DyGFormer","CTAN","TPNet","ReaCH-TGN"
+                "DyGFormer","CTAN","TPNet","BP-MoE","ReaCH-TGN"
             ]
             datasets=[
                 "CollegeMsg",
@@ -93,16 +94,15 @@ def main(**kwargs):
                                     "Dataset":dataset,
                                     "Seed":seed,
                                     "LR":lr,
-                                    "ACC":metrics["test_acc"],
-                                    "AP":metrics["test_ap"],
-                                    "AUC":metrics["test_auc"]
+                                    **{key.upper():metrics.get(f"test_{key}",float("nan"))
+                                       for key in TEST_METRICS}
                                 }
                             )
             result_df=pd.DataFrame(results)
 
             ### print result
-            result_df=result_df.groupby(["Model","Dataset"])[["ACC","AP","AUC"]].agg(["mean","std"])
-            print(result_df)
+            result_df=result_df.groupby(["Model","Dataset"])[[key.upper() for key in TEST_METRICS]].agg(["mean","std"])
+            print(result_df.to_string())
 
 if __name__=="__main__":
     """

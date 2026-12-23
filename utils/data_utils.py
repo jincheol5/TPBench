@@ -104,6 +104,29 @@ class DataUtils:
         }
 
     @staticmethod
+    def save_SR_result_to_pt(
+            SR_result:dict[str,torch.Tensor],
+            dataset_name:Literal[
+                "CollegeMsg",
+                "email-Eu-core-temporal",
+                "soc-sign-bitcoinalpha",
+                "soc-sign-bitcoinotc"
+            ],
+            purpose:Literal["train","val","test"],
+            batch_size:int
+        ):
+        """
+        SNAP dataset들의 SR_result를 저장
+
+        file_name example: CollegeMsg_train_B200.pt
+        """
+        file_name=f"{dataset_name}_{purpose}_B{batch_size}.pt"
+        file_path=os.path.join(BASE_PATH,"TPBench","SR_result",file_name)
+        os.makedirs(os.path.dirname(file_path),exist_ok=True)
+        torch.save(SR_result,file_path)
+        print(f"Save {file_name}!")
+
+    @staticmethod
     def save_TR_result_to_pt(
             TR_result:dict[str,torch.Tensor],
             dataset_name:Literal[
@@ -127,6 +150,22 @@ class DataUtils:
         print(f"Save {file_name}!")
 
     @staticmethod
+    def load_SR_result(
+            dataset_name:Literal[
+                "CollegeMsg",
+                "email-Eu-core-temporal",
+                "soc-sign-bitcoinalpha",
+                "soc-sign-bitcoinotc"
+            ],
+            purpose:Literal["train","val","test"],
+            batch_size:int
+        )->dict[str,torch.Tensor]:
+        file_name=f"{dataset_name}_{purpose}_B{batch_size}.pt"
+        file_path=os.path.join(BASE_PATH,"TPBench","SR_result",file_name)
+        SR_result=torch.load(file_path)
+        return SR_result
+
+    @staticmethod
     def load_TR_result(
             dataset_name:Literal[
                 "CollegeMsg",
@@ -144,7 +183,7 @@ class DataUtils:
 
     @staticmethod
     def save_sample_loader(
-            sample_loader:list[dict[str,torch.Tensor]],
+            sample_loader:list[dict],
             dataset_name:Literal[
                 "CollegeMsg",
                 "email-Eu-core-temporal",
@@ -165,6 +204,7 @@ class DataUtils:
     def load_sample_loader(
             dataset_name:Literal[
                 "CollegeMsg",
+                "email-Eu-core-temporal",
                 "soc-sign-bitcoinalpha",
                 "soc-sign-bitcoinotc"
             ],
